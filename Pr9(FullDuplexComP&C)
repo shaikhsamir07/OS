@@ -1,0 +1,75 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#define MAX 1024
+int main()
+{
+int pipe1[2]; /* parent -> child : pathname */
+int pipe2[2]; /* child -> parent : file contents */
+pid_t pid;
+char path[MAX], buffer[MAX];
+int n, fd;
+if (pipe(pipe1) == -1 || pipe(pipe2) == -1)
+{
+perror("pipe");
+exit(1);
+}
+pid = fork();
+if (pid < 0)
+{
+perror("fork");
+exit(1);
+}
+if (pid > 0)
+{
+/* ---------- PARENT PROCESS ---------- */
+close(pipe1[0]);
+/* close read end of pipe1 */
+close(pipe2[1]);
+/* close write end of pipe2 */
+printf("Parent: Enter file pathname: ");
+fflush(stdout);
+scanf("%s", path);
+write(pipe1[1], path, strlen(path) + 1); /* send pathname */
+close(pipe1[1]);
+printf("Parent: Contents of file received from child:\n");
+printf("----------------------------------------\n");
+fflush(stdout);
+while ((n = read(pipe2[0], buffer, MAX)) > 0)
+write(STDOUT_FILENO, buffer, n);
+/* display on stdout */
+printf("----------------------------------------\n");
+close(pipe2[0]);
+wait(NULL);
+}
+else
+{
+/* ---------- CHILD PROCESS ---------- */
+close(pipe1[1]);
+/* close write end of pipe1 */
+close(pipe2[0]);
+/* close read end of pipe2 */
+read(pipe1[0], path, MAX); /* receive pathname */
+close(pipe1[0]);
+fd = open(path, O_RDONLY);
+if (fd < 0)
+{
+strcpy(buffer, "Error: file cannot be opened\n");
+write(pipe2[1], buffer, strlen(buffer));
+}
+else
+{
+while ((n = read(fd, buffer, MAX)) > 0)
+write(pipe2[1], buffer, n);
+/* send contents */
+close(fd);
+}
+close(pipe2[1]);
+exit(0);
+}
+return 0;
+}
