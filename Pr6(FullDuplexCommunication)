@@ -1,0 +1,162 @@
+//Process 1 :
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#define FIFO1 "fifo1"
+#define FIFO2 "fifo2"
+
+int main()
+{
+    char str[1000];
+    char result[1000];
+
+    // Create two FIFOs
+    mkfifo(FIFO1, 0666);
+    mkfifo(FIFO2, 0666);
+
+    printf("Enter sentences (type END to stop):\n");
+
+    // Open FIFO1 for writing
+    int fd1 = open(FIFO1, O_WRONLY);
+
+    while (1)
+    {
+        fgets(str, sizeof(str), stdin);
+
+        // Send sentence to Process 2
+        write(fd1, str, strlen(str) + 1);
+
+        if (strncmp(str, "END", 3) == 0)
+            break;
+    }
+
+    close(fd1);
+
+    // Open FIFO2 for reading
+    int fd2 = open(FIFO2, O_RDONLY);
+
+    // Read result from Process 2
+    int n = read(fd2, result, sizeof(result) - 1);
+
+    if (n > 0)
+    {
+        result[n] = '\0';
+        printf("\nResult from Process 2:\n");
+        printf("%s\n", result);
+    }
+
+    close(fd2);
+
+    unlink(FIFO1);
+    unlink(FIFO2);
+
+    return 0;
+}
+
+
+
+
+
+//Process 2 :
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <ctype.h>
+
+#define FIFO1 "fifo1"
+#define FIFO2 "fifo2"
+
+int main()
+{
+    char str[1000];
+    int characters = 0;
+    int words = 0;
+    int lines = 0;
+
+    // Create FIFOs
+    mkfifo(FIFO1, 0666);
+    mkfifo(FIFO2, 0666);
+
+    // Open FIFO1 for reading
+    int fd1 = open(FIFO1, O_RDONLY);
+
+    while (1)
+    {
+        int n = read(fd1, str, sizeof(str) - 1);
+
+        if (n <= 0)
+            break;
+
+        str[n] = '\0';
+
+        if (strncmp(str, "END", 3) == 0)
+            break;
+
+        // Count characters
+        characters += strlen(str);
+
+        // Count lines
+        for (int i = 0; str[i] != '\0'; i++)
+        {
+            if (str[i] == '\n')
+                lines++;
+        }
+
+        // Count words
+        int in_word = 0;
+
+        for (int i = 0; str[i] != '\0'; i++)
+        {
+            if (!isspace(str[i]) && in_word == 0)
+            {
+                words++;
+                in_word = 1;
+            }
+            else if (isspace(str[i]))
+            {
+                in_word = 0;
+            }
+        }
+    }
+
+    close(fd1);
+
+    // Write result to text file
+    FILE *fp = fopen("result.txt", "w");
+
+    fprintf(fp, "Number of Characters: %d\n", characters);
+    fprintf(fp, "Number of Words: %d\n", words);
+    fprintf(fp, "Number of Lines: %d\n", lines);
+
+    fclose(fp);
+
+    // Read result from file
+    fp = fopen("result.txt", "r");
+
+    char result[1000];
+    int total = fread(result, 1, sizeof(result) - 1, fp);
+    result[total] = '\0';
+
+    fclose(fp);
+
+    // Open FIFO2 for writing
+    int fd2 = open(FIFO2, O_WRONLY);
+
+    // Send result to Process 1
+    write(fd2, result, strlen(result) + 1);
+
+    close(fd2);
+
+    return 0;
+}
+
+
+
+
